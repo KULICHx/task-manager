@@ -7,3 +7,5 @@ databaseChangeLog:
       file: db/changelog/sql/003-create-tasks.sql
   - include:
       file: db/changelog/changes/004-add-created-at-to-tasks.yaml
+  - include:
+      file: db/changelog/sql/005-task-outbox.sql

@@ -115,4 +115,12 @@ fi
 
 docker compose exec -T audit-postgres psql -U task_events -d task_events_db -c \
   "SELECT event_type, task_id, title, received_at FROM task_event_audit WHERE task_id = $task_id ORDER BY received_at;"
+history="http://127.0.0.1:8082/api/tasks/$task_id/history"
+curl -fsS "$history" | jq -e '
+  map(.eventType) == ["TASK_DELETED","TASK_UPDATED","TASK_CREATED"] and
+  .[1].completed and .[1].title == "Updated task" and
+  .[2].completed == false and .[2].title == "Initial task"
+' >/dev/null
+curl -fsS "$history?offset=1&limit=1" | jq -e 'map(.eventType) == ["TASK_UPDATED"]' >/dev/null
+[[ "$(curl -sS -o /dev/null -w '%{http_code}' "$history?limit=101")" == 400 ]]
 echo "Full-stack smoke test passed: task ID $task_id, all 3 Kafka events persisted."

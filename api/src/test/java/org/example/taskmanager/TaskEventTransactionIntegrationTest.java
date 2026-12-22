@@ -36,10 +36,35 @@ import static org.mockito.Mockito.when;
 
 @SpringBootTest(properties = {
         "app.cache.redis.enabled=false",
-        "app.kafka.events.enabled=true"
+        "app.kafka.events.enabled=true", "app.kafka.events.cron=-"
 })
 @Testcontainers
 class TaskEventTransactionIntegrationTest {
+
+    @Autowired
+    private org.example.taskmanager.kafka.producer.TaskEventKafkaDispatcher dispatcher;
+
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate db;
+
+    private int pending() {
+        return db.queryForObject("SELECT count(*) FROM task_outbox", Integer.class);
+    }
+
+    @Test
+    void retriesAfterBrokerFailure() {
+        when(kafkaTemplate.send(anyString(), anyString(), any(TaskEvent.class)))
+                .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("offline")))
+                .thenReturn(CompletableFuture.completedFuture(null));
+        taskService.create(createRequest());
+        dispatcher.dispatchPending();
+        assertThat(pending()).isOne();
+        dispatcher.dispatchPending();
+        assertThat(pending()).isZero();
+        var events = org.mockito.ArgumentCaptor.forClass(TaskEvent.class);
+        verify(kafkaTemplate, org.mockito.Mockito.times(2)).send(anyString(), anyString(), events.capture());
+        assertThat(events.getAllValues().get(0)).isEqualTo(events.getAllValues().get(1));
+    }
 
     @Container
     static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16")
@@ -88,6 +113,9 @@ class TaskEventTransactionIntegrationTest {
         });
 
         assertThat(taskRepository.existsById(taskId.get())).isTrue();
+        assertThat(pending()).isOne();
+        dispatcher.dispatchPending();
+        assertThat(pending()).isZero();
         verify(kafkaTemplate).send(eq("task-events"), eq(taskId.get().toString()),
                 any(TaskEvent.class));
     }
@@ -104,6 +132,7 @@ class TaskEventTransactionIntegrationTest {
             status.setRollbackOnly();
         });
 
+        assertThat(pending()).isZero();
         assertThat(taskRepository.count()).isEqualTo(countBefore);
         verify(kafkaTemplate, never()).send(anyString(), anyString(), any(TaskEvent.class));
     }
