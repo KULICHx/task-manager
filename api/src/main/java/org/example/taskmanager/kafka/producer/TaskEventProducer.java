@@ -16,18 +16,22 @@ public class TaskEventProducer {
     private final ApplicationEventPublisher eventPublisher;
 
     public void sendTaskCreatedEvent(Task task) {
-        publish("TASK_CREATED", task);
+        publish("TASK_CREATED", task, true);
     }
 
     public void sendTaskUpdatedEvent(Task task) {
-        publish("TASK_UPDATED", task);
+        sendTaskUpdatedEvent(task, false);
+    }
+
+    public void sendTaskUpdatedEvent(Task task, boolean assignmentChanged) {
+        publish("TASK_UPDATED", task, assignmentChanged);
     }
 
     public void sendTaskDeletedEvent(Task task) {
-        publish("TASK_DELETED", task);
+        publish("TASK_DELETED", task, false);
     }
 
-    private void publish(String type, Task task) {
+    private void publish(String type, Task task, boolean assignmentChanged) {
         eventPublisher.publishEvent(new TaskEvent(
                 UUID.randomUUID(),
                 type,
@@ -37,7 +41,8 @@ public class TaskEventProducer {
                 task.getType().name(),
                 task.getUser().getId(),
                 task.getCategory().getId(),
-                LocalDateTime.now()
+                LocalDateTime.now(),
+                assignmentChanged
         ));
     }
 }

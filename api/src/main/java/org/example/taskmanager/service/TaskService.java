@@ -83,6 +83,7 @@ public class TaskService {
                 request.categoryId());
 
         var task = findEntity(id);
+        boolean assignmentChanged = !java.util.Objects.equals(task.getUser().getId(), request.userId());
 
         var user = userService.findEntity(request.userId());
         var category = categoryService.findEntity(request.categoryId());
@@ -98,7 +99,11 @@ public class TaskService {
 
         Task updated = taskRepository.save(task);
 
-        taskEventProducer.sendTaskUpdatedEvent(updated);
+        if (assignmentChanged) {
+            taskEventProducer.sendTaskUpdatedEvent(updated, true);
+        } else {
+            taskEventProducer.sendTaskUpdatedEvent(updated);
+        }
 
         return TaskMapper.toResponse(updated);
     }
